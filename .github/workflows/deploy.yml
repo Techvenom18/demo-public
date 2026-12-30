@@ -79,6 +79,17 @@ jobs:
       - name: Show what was built
         run: ls -la dist || echo "No dist folder (this project has no build output)"
 
+      # Security scan: check for suspicious patterns before deploy
+      - name: Security scan for suspicious patterns
+        run: |
+          echo "Running security scan..."
+          # Check for common webshell / malicious PHP patterns
+          if grep -rE "base64_decode|eval\(|exec\(|system\(|passthru\(|shell_exec\(|file_put_contents" . --include="*.php" 2>/dev/null; then
+            echo "::error::Suspicious PHP functions detected!"
+            exit 1
+          fi
+          echo "Security scan passed - no suspicious patterns found."
+
       # --- PHP repos (first company PHP repo will activate this block) ---
       # When composer.json exists the pipeline would instead run:
       #   - uses: shivammathur/setup-php@<pinned-sha>
