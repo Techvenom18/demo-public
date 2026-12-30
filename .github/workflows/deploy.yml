@@ -27,9 +27,9 @@ name: Deploy
 
 on:
   push:
-    branches: [main]            # push to main: build + test, and deploy job runs (once enabled)
+    branches: [development, staging, main]   # push to any of these 3 branches
   pull_request:
-    branches: [main]            # PR toward main: build + test ONLY, never deploys
+    branches: [development, staging, main]   # PRs run build-test only, never deploy
   workflow_dispatch:            # manual "Run workflow" button (use for connection tests)
 
 # Layer 5: one deploy at a time per app. A running deploy is NEVER cancelled
@@ -121,8 +121,8 @@ jobs:
   # ---------------------------------------------------------------------
   deploy:
     needs: build-test            # broken tests skip this job automatically
-    # Layer 5: only pushes to main deploy. PRs and feature branches never do.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Layer 5: only pushes to staging or main deploy. PRs and development never do.
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     environment: demo             # GitHub Environment "demo" (production + approval later)
     timeout-minutes: 20           # Layer 5: no endless deploys
@@ -264,12 +264,24 @@ jobs:
           echo "Rollback finished - live folder restored to the pre-deploy state."
           # Keep the job FAILED after rollback (exit 1) so humans investigate.
 
-      # ---------------- Layer 5: failure alert --------------------------
-      - name: "Layer 5: alert"
+      # ---------------- Layer 5: failure alert via email ----------------
+      - name: "Layer 5: send failure alert email"
         if: failure()
-        run: |
-          echo "ALERT: deploy of '$APP_NAME' failed (run $RUN, repo $GITHUB_REPOSITORY)"
-          # Placeholder until the team decides: Slack / email / etc.
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: ${{ secrets.SMTP_HOST }}
+          server_port: ${{ secrets.SMTP_PORT }}
+          username: ${{ secrets.SMTP_USER }}
+          password: ${{ secrets.SMTP_PASS }}
+          subject: "SureLM Deploy Failed — ${{ github.repository }} — Run ${{ github.run_id }}"
+          to: ${{ secrets.ALERT_EMAIL_TO }}
+          from: ${{ secrets.ALERT_EMAIL_FROM }}
+          body: |
+            Deploy failed on branch ${{ github.ref_name }}
+            Commit: ${{ github.sha }}
+            Run: ${{ github.run_id }}
+            Workflow: ${{ github.workflow }}
+            Check: ${{ github.run_url }}
 
       # Always remove the key file (the VM is destroyed anyway - belt and braces).
       - name: Clean up SSH key
