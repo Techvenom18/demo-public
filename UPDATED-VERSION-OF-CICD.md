@@ -777,3 +777,48 @@ This verifies the staging application is alive (HTTP 200 heartbeat) after upload
 ---
 
 **Please review this document and confirm if the approach is correct before we proceed with implementation.**
+
+---
+
+## 16. Progress Update — December 30, 2026
+
+### What We Done Today
+
+Today we started building the new pipeline in `demo-public` first (to practice safely before touching the company repo). Here's what we accomplished:
+
+**1. Created all required branches on GitHub**
+We created three new branches — `development`, `staging`, and `rollback` — alongside the existing `main`. This gives us a clear flow: features go into `development`, QA happens on `staging`, and only approved code reaches `main` for production. The `rollback` branch is kept as a backup copy of the last working version, so if something breaks, we can quickly restore it.
+
+**2. Turned on branch protection**
+We locked down every important branch (`main`, `staging`, `development`) so nobody can push changes directly. Every change must go through a Pull Request (PR) and get at least one approval before merging. This stops accidental or unauthorized code from sneaking in — exactly the "hacker mindset" your lead talked about.
+
+**3. Updated `deploy.yml` with new triggers**
+The deployment workflow now watches all three branches:
+- Push to `development` → runs build and test only (no deploy)
+- Push to `staging` → runs build, test, AND deploys to the staging server
+- Push to `main` → runs build, test, AND deploys to production (future)
+
+**4. Added failure alert emails**
+If a deployment fails, GitHub Actions will now send an email alert automatically using your company's SMTP mail server. The lead gets notified immediately instead of finding out later.
+
+**5. Added CodeQL security scanning**
+We added a GitHub CodeQL workflow that automatically scans our code for security vulnerabilities and suspicious patterns on every push and pull request. This is like having an automated security guard watching every code change.
+
+**6. Added custom security scan step**
+On top of CodeQL, we added our own scan step inside the deploy workflow. It checks for dangerous PHP functions (like `eval`, `base64_decode`, `exec`) that are commonly used in malicious webshell attacks. If anything suspicious is found, the deploy stops immediately.
+
+### What's Still Pending
+
+| Task | What's Needed |
+|---|---|
+| Add SMTP secrets | Waiting for your lead to provide SMTP host, port, and recipient email |
+| Set `SITE_URL` variable | Confirm `staging.apply.surelm.com` is configured in cPanel |
+| Test staging deploy | Push to `staging` branch after secrets are added |
+| Clean up old branches | Delete `feature/add-codeql-scanning`, `feature/fix-codeql-php`, `Test-branch` |
+| Sync `main` and `development` | Merge CodeQL fix into `development` branch |
+
+### Next Steps
+1. Get SMTP details from lead → add them to GitHub Secrets
+2. Confirm staging URL is live in cPanel → set `SITE_URL` variable
+3. Test the full pipeline by pushing a small change to `staging`
+4. Once everything works, apply the same changes to `surelm-form` (company repo)
